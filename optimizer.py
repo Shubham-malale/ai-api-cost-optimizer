@@ -169,6 +169,7 @@ def main(argv=None):
     parser.add_argument("--output", type=int, default=400)
     parser.add_argument("--requests", type=int, default=1000)
     parser.add_argument("--daily-usd", help="Compare a one-day workload with an estimated USD cap")
+    parser.add_argument("--json", action="store_true", help="Emit structured JSON output")
     args = parser.parse_args(argv)
     if args.requests <= 0:
         parser.error("requests must be positive")
@@ -180,15 +181,40 @@ def main(argv=None):
         limits = quotas(ranked)
         budget = number(args.daily_usd) if args.daily_usd is not None else None
         fits = False
+        rows = []
         for price, route in ranked:
+            total = price * args.requests
+            entry = {
+                "provider": route["provider"],
+                "model": route["model"],
+                "usd_per_request": f"{price:.6f}",
+                "total_usd": f"{total:.6f}",
+                "requests": args.requests,
+            }
             suffix = ""
             if budget is not None:
                 count = limits[route["provider"]]
                 if price:
                     count = min(count, int(budget // price))
                 fits |= count >= args.requests
-                suffix = f" | capacity {count}/day | shortfall {max(0, args.requests-count)}"
-            print(f"{route['provider']:12} {route['model']:24} USD {price*args.requests:.6f} for {args.requests} requests{suffix}")
+                shortfall = max(0, args.requests - count)
+                entry["capacity_per_day"] = count
+                entry["shortfall"] = shortfall
+                suffix = f" | capacity {count}/day | shortfall {shortfall}"
+            rows.append(entry)
+            if not args.json:
+                print(f"{route['provider']:12} {route['model']:24} USD {total:.6f} for {args.requests} requests{suffix}")
+        if args.json:
+            payload = {
+                "input_tokens": args.input,
+                "output_tokens": args.output,
+                "requests": args.requests,
+                "routes": rows,
+            }
+            if budget is not None:
+                payload["daily_usd"] = str(budget)
+                payload["fits"] = fits
+            print(json.dumps(payload, indent=2))
         if budget is not None and not fits:
             return 1
         return 0

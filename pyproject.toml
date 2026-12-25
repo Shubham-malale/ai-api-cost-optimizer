@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ai-api-cost-optimizer"
-version = "0.1.1"
+version = "0.1.2"
 description = "Offline LLM token cost planner, daily budget validator, simulated 429 fallback router, and local HTML spend report."
 readme = "README.md"
 license = { text = "MIT" }

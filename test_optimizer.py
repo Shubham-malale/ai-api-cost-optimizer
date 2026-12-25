@@ -1,9 +1,12 @@
-import unittest
+import contextlib
 import csv
+import io
+import json
 import tempfile
+import unittest
 from pathlib import Path
-from optimizer import chat, plan
 from urllib.error import HTTPError
+from optimizer import chat, main, plan
 
 
 class RouterTests(unittest.TestCase):
@@ -68,6 +71,34 @@ class RouterTests(unittest.TestCase):
         html_out = "\n".join(dashboard(self.db))
         self.assertIn("<i style=", html_out)
         self.assertIn("</i></td></tr>", html_out)
+
+    def test_cli_json_output(self):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            code = main(["--input", "1200", "--output", "400", "--requests", "1000", "--json"])
+        self.assertEqual(code, 0)
+        data = json.loads(buf.getvalue())
+        self.assertEqual(data["requests"], 1000)
+        self.assertEqual(data["routes"][0]["provider"], "groq")
+        self.assertEqual(data["routes"][0]["total_usd"], "0.880000")
+        self.assertNotIn("fits", data)
+
+        buf2 = io.StringIO()
+        with contextlib.redirect_stdout(buf2):
+            code2 = main(["--daily-usd", "1", "--requests", "70", "--json"])
+        self.assertEqual(code2, 0)
+        data2 = json.loads(buf2.getvalue())
+        self.assertTrue(data2["fits"])
+        self.assertEqual(data2["daily_usd"], "1")
+        self.assertEqual(data2["routes"][0]["capacity_per_day"], 50)
+        self.assertEqual(data2["routes"][0]["shortfall"], 20)
+
+        buf3 = io.StringIO()
+        with contextlib.redirect_stdout(buf3):
+            code3 = main(["--daily-usd", "1", "--requests", "200", "--json"])
+        self.assertEqual(code3, 1)
+        data3 = json.loads(buf3.getvalue())
+        self.assertFalse(data3["fits"])
 
     def test_bad_usage_keeps_estimate(self):
         def fake(*args):
