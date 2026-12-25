@@ -1,0 +1,36 @@
+name: Bug report
+description: Report reproducible unexpected behavior using synthetic data
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue in **AI API Cost Optimizer**.
+        Never share API keys, private prompts, or real billing data.
+        For security vulnerabilities, see `SECURITY.md` instead of opening a public issue.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the actual behavior vs. what you expected.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction (synthetic data only)
+      description: Include the command, input fixture, output, and exit code.
+      placeholder: |
+        Command:
+        Exit code:
+        Output:
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, Python/Node/browser version, and release/commit.
+      placeholder: e.g. Ubuntu 24.04, Python 3.12, main
+    validations:
+      required: true

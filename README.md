@@ -1,6 +1,21 @@
 # AI API Cost Optimizer
 
+[![Project checks](https://github.com/Shubham-malale/ai-api-cost-optimizer/actions/workflows/checks.yml/badge.svg)](https://github.com/Shubham-malale/ai-api-cost-optimizer/actions/workflows/checks.yml)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
+[![Docker offline](https://img.shields.io/badge/docker-offline%20planner-2496ED.svg)](https://github.com/Shubham-malale/ai-api-cost-optimizer/blob/main/Dockerfile)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](https://github.com/Shubham-malale/ai-api-cost-optimizer/blob/main/LICENSE)
+
+[Contributing](https://github.com/Shubham-malale/ai-api-cost-optimizer/blob/main/CONTRIBUTING.md) | [Security](https://github.com/Shubham-malale/ai-api-cost-optimizer/blob/main/SECURITY.md) | [Changelog](https://github.com/Shubham-malale/ai-api-cost-optimizer/blob/main/CHANGELOG.md) | [Code of Conduct](https://github.com/Shubham-malale/ai-api-cost-optimizer/blob/main/CODE_OF_CONDUCT.md)
+
 Compare per-token spending before routing a chat request. Python 3.10+, standard library only. Includes a local JavaScript planner, a simulated fallback demo and an offline HTML dashboard.
+
+| Task | Command |
+| --- | --- |
+| Rank fictional routes | `python optimizer.py --input 1200 --output 400 --requests 1000` |
+| Check daily budget & quota | `python optimizer.py --daily-usd 1 --requests 70` |
+| Run simulated 429 fallback demo | `python demo.py` |
+| Build local SQLite HTML report | `python dashboard.py` |
+| Run automated tests | `python -m unittest discover -v` |
 
 ## First run without API keys
 
@@ -59,4 +74,4 @@ Run python dashboard.py to create report.html from usage.sqlite3. The log contai
 
 ## Contributing
 
-Run the tests and include a small synthetic fixture in any bug report. Never share credentials or real private data. MIT license.
+See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). Run the tests and include a small synthetic fixture in any bug report. Never share credentials or real private data. MIT license.
