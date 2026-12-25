@@ -1,0 +1,56 @@
+# AI API Cost Optimizer
+
+Compare per-token spending before routing a chat request. Python 3.10+, standard library only. Includes a local JavaScript planner, a simulated fallback demo and an offline HTML dashboard.
+
+## First run without API keys
+
+~~~sh
+python optimizer.py --input 1200 --output 400 --requests 1000
+python demo.py
+python -m unittest discover -v
+~~~
+
+The included rates and model IDs are fictional. With these fixtures the cheapest option costs $0.88 for 1,000 requests. The demo simulates a 429 on that route and selects the next eligible provider. Open demo-report.html to inspect both attempts. Output files are never overwritten.
+
+## Plan in JavaScript
+
+~~~js
+import { rank } from './planner.mjs';
+console.log(rank([{model:'sample',input_usd_m:1,output_usd_m:3}],1200,400));
+~~~
+
+The JavaScript module estimates cost only. The Docker image also runs only the offline planner.
+
+~~~sh
+docker build -t local-ai-cost .
+docker run --rm local-ai-cost --input 1200 --output 400
+~~~
+
+## Optional Python routing
+
+Make a private copy of rates.csv, enter supported chat model identifiers and current USD prices per million input and output tokens. Set a daily request allowance per provider. Use the same allowance for every model on that provider. Choose only providers permitted to process the entire prompt. Only configured routes with matching environment variables are eligible. The variable names are OPENAI_API_KEY, GEMINI_API_KEY, GROQ_API_KEY and OPENROUTER_API_KEY. Keep credentials outside Git.
+
+The following example **can incur charges**. Running the offline demo above never calls it.
+
+~~~python
+import csv
+from optimizer import chat
+with open("private-rates.csv") as f:
+    routes = list(csv.DictReader(f))
+result = chat(routes, [{"role":"user","content":"Explain DNS in one sentence."}],
+              input_estimate=100, max_output=100, daily_usd="0.25")
+print(result["text"])
+~~~
+
+Run python dashboard.py to create report.html from usage.sqlite3. The log contains dates, route identifiers, status, estimated USD and cooldowns. It stores no prompts, keys or responses.
+
+## Limits
+
+- The UTC-day allowance is a local estimate, not a provider balance or guaranteed spending cap. Account for other clients, reasoning tokens, caching and price changes independently. Set provider-side limits.
+- Each attempt reserves estimated cost. Successful usage replaces that estimate when both token counts are available. Unsuccessful reservations remain counted. Share a single local database across callers.
+- Fallback occurs on 429, 500, 502, 503 and 504 responses among explicitly configured routes. Numeric Retry-After sets the 429 cooldown. Timeouts and authentication errors stop the request.
+- Supports non-streaming text chat through OpenAI-compatible endpoints. Check the model's parameter support before live use. Tests use simulated responses.
+
+## Contributing
+
+Run the tests and include a small synthetic fixture in any bug report. Never share credentials or real private data. MIT license.
