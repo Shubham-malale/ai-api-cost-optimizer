@@ -24,6 +24,11 @@ jobs:
       - run: python -m unittest discover -v
       - run: python optimizer.py --daily-usd 1 --requests 70
       - run: python demo.py
+      - run: |
+          python -m pip install .
+          ai-cost --help
+          ai-cost-dashboard --help
+          ai-cost-demo --help
       - uses: actions/setup-node@v6
         with:
           node-version: '24'

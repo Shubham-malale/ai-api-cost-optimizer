@@ -17,10 +17,10 @@ def mock(route, *args):
     }
 
 
-if __name__ == "__main__":
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", default="demo-report.html", type=Path)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     with open("rates.csv", encoding="utf-8-sig", newline="") as source:
         routes = list(csv.DictReader(source))
     with tempfile.TemporaryDirectory() as td:
@@ -29,3 +29,8 @@ if __name__ == "__main__":
         with open(args.output, "x", encoding="utf-8") as output:
             output.write("\n".join(dashboard(db)))
     print(f"Open {args.output}. All prices and responses are simulated.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

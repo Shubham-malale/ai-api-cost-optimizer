@@ -31,12 +31,17 @@ def dashboard(path):
     yield "</table></main></html>"
 
 
-if __name__ == "__main__":
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("db", nargs="?", default="usage.sqlite3", type=Path)
     parser.add_argument("--output", default="report.html", type=Path)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     result = "\n".join(dashboard(args.db))
     with open(args.output, "x", encoding="utf-8") as output:
         output.write(result)
     print(f"Open {args.output} locally.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
