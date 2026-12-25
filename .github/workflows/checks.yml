@@ -1,0 +1,37 @@
+name: Project checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            python: '3.10'
+          - os: windows-latest
+            python: '3.14'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m unittest discover -v
+      - run: python optimizer.py --daily-usd 1 --requests 70
+      - run: python demo.py
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Check JavaScript pricing
+        run: >-
+          node --input-type=module -e "import {rank} from './planner.mjs'; import assert from 'node:assert/strict'; assert.equal(rank([{input_usd_m:0.4,output_usd_m:1}],1200,400)[0].usd,0.00088)"
+      - name: Build and run offline Docker planner
+        if: runner.os == 'Linux'
+        run: |
+          docker build -t local-ai-cost .
+          docker run --rm --network none local-ai-cost --input 1200 --output 400
