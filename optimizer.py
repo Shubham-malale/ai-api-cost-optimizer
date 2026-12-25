@@ -8,7 +8,8 @@ import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
+from email.utils import parsedate_to_datetime
 
 ENDPOINTS = {
     "openai": "https://api.openai.com/v1/chat/completions",
@@ -19,10 +20,40 @@ ENDPOINTS = {
 
 
 def number(raw):
-    value = Decimal(str(raw))
+    try:
+        value = Decimal(str(raw))
+    except InvalidOperation:
+        raise ValueError("Invalid rate or budget") from None
     if not value.is_finite() or value < 0:
         raise ValueError("Expected a nonnegative finite rate or budget")
     return value
+
+
+def retry_seconds(value, now):
+    """Accept delta-seconds or HTTP dates, including dates with explicit offsets."""
+    raw = str(value).strip()
+    if raw.isascii() and raw.isdigit() and len(raw) <= 10:
+        return int(raw)
+    try:
+        when = parsedate_to_datetime(raw)
+        if when.tzinfo is not None:
+            return max(0, when.timestamp() - now)
+    except (ValueError, TypeError, OverflowError, OSError):
+        pass
+    return 60
+
+
+def quotas(ranked):
+    """One provider must have one quota, regardless of the selected model."""
+    caps = {}
+    for _, route in ranked:
+        name = route["provider"]
+        raw = str(route.get("daily_requests", "")).strip()
+        if not raw.isascii() or not raw.isdigit():
+            raise ValueError("daily_requests must be a nonnegative integer")
+        if caps.setdefault(name, int(raw)) != int(raw):
+            raise ValueError("Conflicting daily_requests for " + name)
+    return caps
 
 
 def plan(routes, inputs, outputs):
@@ -32,6 +63,8 @@ def plan(routes, inputs, outputs):
     results = []
     seen = set()
     for r in routes:
+        if not isinstance(r.get("model"), str):
+            raise ValueError("Missing model identifier")
         key = (r["provider"], r["model"])
         if key in seen or key[0] not in ENDPOINTS or not key[1].strip():
             raise ValueError("Unknown or duplicate route")
@@ -62,17 +95,21 @@ def chat(routes, messages, input_estimate, max_output, daily_usd, db="usage.sqli
     if max_output <= 0 or input_estimate <= 0:
         raise ValueError("Provide positive input and output token estimates")
     cap = number(daily_usd)
+    ranked = plan(routes, input_estimate, max_output)
+    limits = quotas(ranked)
     conn = sqlite3.connect(db, timeout=10)
     try:
         conn.execute("CREATE TABLE IF NOT EXISTS attempts(day TEXT, provider TEXT, model TEXT, usd TEXT, until REAL, state TEXT)")
-        for cost, r in plan(routes, input_estimate, max_output):
+        conn.execute("CREATE INDEX IF NOT EXISTS by_day ON attempts(day,provider)")
+        conn.execute("CREATE INDEX IF NOT EXISTS by_cooldown ON attempts(provider,until)")
+        for cost, r in ranked:
             name, model = r["provider"], r["model"]
             if transport is send and not os.getenv(name.upper()+"_API_KEY"):
                 continue
-            limit = int(r["daily_requests"])
-            day = datetime.now(timezone.utc).date().isoformat()
+            limit = limits[name]
             with conn:
                 conn.execute("BEGIN IMMEDIATE")
+                day = datetime.now(timezone.utc).date().isoformat()
                 used = sum(Decimal(row[0]) for row in conn.execute("SELECT usd FROM attempts WHERE day=?", (day,)))
                 count = conn.execute("SELECT count(*) FROM attempts WHERE day=? AND provider=?", (day,name)).fetchone()[0]
                 until = conn.execute("SELECT max(until) FROM attempts WHERE provider=?", (name,)).fetchone()[0]
@@ -83,21 +120,31 @@ def chat(routes, messages, input_estimate, max_output, daily_usd, db="usage.sqli
             try:
                 data = transport(r, messages, max_output)
                 answer = data["choices"][0]["message"]["content"]
+                if not isinstance(answer, str) or not answer.strip():
+                    raise ValueError("Expected nonempty text in the chat response")
             except urllib.error.HTTPError as exc:
                 exc.close()
                 delay = 0
-                if exc.code == 429:
-                    raw = (exc.headers or {}).get("Retry-After","")
-                    delay = int(raw) if raw.isdigit() and len(raw)<9 else 60
+                raw = (exc.headers or {}).get("Retry-After", "")
+                if exc.code == 429 or (exc.code == 503 and raw):
+                    delay = retry_seconds(raw, time.time())
                 with conn:
                     conn.execute("UPDATE attempts SET until=?, state=? WHERE rowid=?",
                                  (time.time()+delay, str(exc.code),rid))
                 if exc.code in (429,500,502,503,504):
                     continue
                 raise
+            except Exception:
+                # Avoid automatic retries for ambiguous outcomes (possible double billing).
+                with conn:
+                    conn.execute("UPDATE attempts SET state='unconfirmed' WHERE rowid=?", (rid,))
+                raise
             usage = data.get("usage") or {}
             actual = cost
-            if "prompt_tokens" in usage and "completion_tokens" in usage:
+            if isinstance(usage, dict) and all(
+                type(usage.get(k)) is int and usage[k] >= 0
+                for k in ("prompt_tokens", "completion_tokens")
+            ) and usage["prompt_tokens"] > 0:
                 actual = plan([r],usage["prompt_tokens"],usage["completion_tokens"])[0][0]
             with conn:
                 conn.execute("UPDATE attempts SET usd=?,state='ok' WHERE rowid=?",(str(actual),rid))
@@ -113,9 +160,28 @@ if __name__ == "__main__":
     parser.add_argument("--input", type=int, default=1200)
     parser.add_argument("--output", type=int, default=400)
     parser.add_argument("--requests", type=int, default=1000)
+    parser.add_argument("--daily-usd", help="Compare a one-day workload with an estimated USD cap")
     args = parser.parse_args()
     if args.requests <= 0:
         parser.error("requests must be positive")
-    with open(args.rates, encoding="utf-8-sig", newline="") as f:
-        for price, route in plan(csv.DictReader(f), args.input, args.output):
-            print(f"{route['provider']:12} {route['model']:24} USD {price*args.requests:.6f} for {args.requests} requests")
+    try:
+        with open(args.rates, encoding="utf-8-sig", newline="") as f:
+            ranked = plan(csv.DictReader(f, strict=True), args.input, args.output)
+        if not ranked:
+            parser.error("No rates found")
+        limits = quotas(ranked)
+        budget = number(args.daily_usd) if args.daily_usd is not None else None
+        fits = False
+        for price, route in ranked:
+            suffix = ""
+            if budget is not None:
+                count = limits[route["provider"]]
+                if price:
+                    count = min(count, int(budget // price))
+                fits |= count >= args.requests
+                suffix = f" | capacity {count}/day | shortfall {max(0, args.requests-count)}"
+            print(f"{route['provider']:12} {route['model']:24} USD {price*args.requests:.6f} for {args.requests} requests{suffix}")
+        if budget is not None and not fits:
+            raise SystemExit(1)
+    except (OSError, KeyError, ValueError, InvalidOperation, csv.Error) as error:
+        parser.error(str(error))
