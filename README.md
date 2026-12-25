@@ -13,6 +13,7 @@ Compare per-token spending before routing a chat request. Python 3.10+, standard
 | --- | --- |
 | Rank fictional routes | `python optimizer.py --input 1200 --output 400 --requests 1000` |
 | Check daily budget & quota | `python optimizer.py --daily-usd 1 --requests 70` |
+| Emit structured JSON | `python optimizer.py --daily-usd 1 --requests 70 --json` |
 | Run simulated 429 fallback demo | `python demo.py` |
 | Build local SQLite HTML report | `python dashboard.py` |
 | Run automated tests | `python -m unittest discover -v` |
@@ -38,7 +39,7 @@ The included rates and model IDs are fictional. With these fixtures the cheapest
 
 ## Can one model cover today's requests?
 
-Run **python optimizer.py --daily-usd 1 --requests 70** with the sample data. Even when the per-token price is low, the 50-request Groq quota leaves 20 requests uncovered. Each row is an independent scenario starting with an unused daily allowance. This mode exits 1 when no single route fits. It does not read your live account or combine providers.
+Run **python optimizer.py --daily-usd 1 --requests 70** with the sample data. Even when the per-token price is low, the 50-request Groq quota leaves 20 requests uncovered. Each row is an independent scenario starting with an unused daily allowance. This mode exits 1 when no single route fits. Pass `--json` for structured JSON output with per-route costs, daily capacity, and shortfall counts. It does not read your live account or combine providers.
 
 The router rejects conflicting limits for models on the same provider before contacting any endpoint. Rate limits accept both numeric and HTTP-date Retry-After values. Ambiguous network failures retain a reservation and stop without automatically resending the prompt.
 
