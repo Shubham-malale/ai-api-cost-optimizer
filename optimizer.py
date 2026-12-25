@@ -162,14 +162,14 @@ def chat(routes, messages, input_estimate, max_output, daily_usd, db="usage.sqli
         conn.close()
 
 
-if __name__ == "__main__":
+def main(argv=None):
     parser = argparse.ArgumentParser(description="Offline comparison. No API calls.")
     parser.add_argument("rates", nargs="?", default="rates.csv")
     parser.add_argument("--input", type=int, default=1200)
     parser.add_argument("--output", type=int, default=400)
     parser.add_argument("--requests", type=int, default=1000)
     parser.add_argument("--daily-usd", help="Compare a one-day workload with an estimated USD cap")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if args.requests <= 0:
         parser.error("requests must be positive")
     try:
@@ -190,6 +190,11 @@ if __name__ == "__main__":
                 suffix = f" | capacity {count}/day | shortfall {max(0, args.requests-count)}"
             print(f"{route['provider']:12} {route['model']:24} USD {price*args.requests:.6f} for {args.requests} requests{suffix}")
         if budget is not None and not fits:
-            raise SystemExit(1)
+            return 1
+        return 0
     except (OSError, KeyError, ValueError, InvalidOperation, csv.Error) as error:
         parser.error(str(error))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

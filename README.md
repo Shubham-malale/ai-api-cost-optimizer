@@ -5,7 +5,7 @@
 [![Docker offline](https://img.shields.io/badge/docker-offline%20planner-2496ED.svg)](https://github.com/Shubham-malale/ai-api-cost-optimizer/blob/main/Dockerfile)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](https://github.com/Shubham-malale/ai-api-cost-optimizer/blob/main/LICENSE)
 
-[Contributing](https://github.com/Shubham-malale/ai-api-cost-optimizer/blob/main/CONTRIBUTING.md) | [Security](https://github.com/Shubham-malale/ai-api-cost-optimizer/blob/main/SECURITY.md) | [Changelog](https://github.com/Shubham-malale/ai-api-cost-optimizer/blob/main/CHANGELOG.md) | [Code of Conduct](https://github.com/Shubham-malale/ai-api-cost-optimizer/blob/main/CODE_OF_CONDUCT.md)
+[Contributing](https://github.com/Shubham-malale/ai-api-cost-optimizer/blob/main/CONTRIBUTING.md) | [Security](https://github.com/Shubham-malale/ai-api-cost-optimizer/blob/main/SECURITY.md) | [Changelog](https://github.com/Shubham-malale/ai-api-cost-optimizer/blob/main/CHANGELOG.md) | [Code of Conduct](https://github.com/Shubham-malale/ai-api-cost-optimizer/blob/main/CODE_OF_CONDUCT.md) | [AGENTS.md](https://github.com/Shubham-malale/ai-api-cost-optimizer/blob/main/AGENTS.md)
 
 Compare per-token spending before routing a chat request. Python 3.10+, standard library only. Includes a local JavaScript planner, a simulated fallback demo and an offline HTML dashboard.
 
@@ -16,6 +16,15 @@ Compare per-token spending before routing a chat request. Python 3.10+, standard
 | Run simulated 429 fallback demo | `python demo.py` |
 | Build local SQLite HTML report | `python dashboard.py` |
 | Run automated tests | `python -m unittest discover -v` |
+
+## Install as a CLI package
+
+~~~sh
+python -m pip install git+https://github.com/Shubham-malale/ai-api-cost-optimizer.git
+ai-cost --help
+ai-cost-dashboard --help
+ai-cost-demo --help
+~~~
 
 ## First run without API keys
 
