@@ -29,15 +29,19 @@ def number(raw):
     return value
 
 
+MAX_RETRY_SECONDS = 86400
+
+
 def retry_seconds(value, now):
-    """Accept delta-seconds or HTTP dates, including dates with explicit offsets."""
+    """Accept delta-seconds or HTTP dates, capped at 24 hours."""
     raw = str(value).strip()
-    if raw.isascii() and raw.isdigit() and len(raw) <= 10:
-        return int(raw)
+    if raw.isascii() and raw.isdigit():
+        trimmed = raw.lstrip("0") or "0"
+        return MAX_RETRY_SECONDS if len(trimmed) > 10 else min(int(trimmed), MAX_RETRY_SECONDS)
     try:
         when = parsedate_to_datetime(raw)
         if when.tzinfo is not None:
-            return max(0, when.timestamp() - now)
+            return min(max(0, when.timestamp() - now), MAX_RETRY_SECONDS)
     except (ValueError, TypeError, OverflowError, OSError):
         pass
     return 60
@@ -99,6 +103,7 @@ def chat(routes, messages, input_estimate, max_output, daily_usd, db="usage.sqli
     limits = quotas(ranked)
     conn = sqlite3.connect(db, timeout=10)
     try:
+        conn.execute("PRAGMA journal_mode=WAL")
         conn.execute("CREATE TABLE IF NOT EXISTS attempts(day TEXT, provider TEXT, model TEXT, usd TEXT, until REAL, state TEXT)")
         conn.execute("CREATE INDEX IF NOT EXISTS by_day ON attempts(day,provider)")
         conn.execute("CREATE INDEX IF NOT EXISTS by_cooldown ON attempts(provider,until)")
@@ -110,7 +115,10 @@ def chat(routes, messages, input_estimate, max_output, daily_usd, db="usage.sqli
             with conn:
                 conn.execute("BEGIN IMMEDIATE")
                 day = datetime.now(timezone.utc).date().isoformat()
-                used = sum(Decimal(row[0]) for row in conn.execute("SELECT usd FROM attempts WHERE day=?", (day,)))
+                used = sum(
+                    (Decimal(row[0]) for row in conn.execute("SELECT usd FROM attempts WHERE day=?", (day,))),
+                    Decimal(0),
+                )
                 count = conn.execute("SELECT count(*) FROM attempts WHERE day=? AND provider=?", (day,name)).fetchone()[0]
                 until = conn.execute("SELECT max(until) FROM attempts WHERE provider=?", (name,)).fetchone()[0]
                 if used + cost > cap or count >= limit or (until or 0) > time.time():

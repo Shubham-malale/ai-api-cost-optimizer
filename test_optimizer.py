@@ -52,10 +52,22 @@ class RouterTests(unittest.TestCase):
             chat(routes, [], 10, 10, 1, self.db, self.fail)
 
     def test_http_dates(self):
-        from optimizer import retry_seconds
+        from optimizer import retry_seconds, MAX_RETRY_SECONDS
         self.assertEqual(retry_seconds("Thu, 01 Jan 1970 00:02:00 GMT", 30), 90)
         self.assertEqual(retry_seconds("invalid", 0), 60)
         self.assertEqual(retry_seconds("0", 0), 0)
+        self.assertEqual(retry_seconds("9999999999", 0), MAX_RETRY_SECONDS)
+        self.assertEqual(retry_seconds("9" * 20, 0), MAX_RETRY_SECONDS)
+        self.assertEqual(retry_seconds("Thu, 01 Jan 2099 00:00:00 GMT", 0), MAX_RETRY_SECONDS)
+
+    def test_dashboard_valid_table_cell(self):
+        from dashboard import dashboard
+        def fake(*args):
+            return {"choices":[{"message":{"content":"ok"}}]}
+        chat(self.routes, [], 1200, 400, 1, self.db, fake)
+        html_out = "\n".join(dashboard(self.db))
+        self.assertIn("<i style=", html_out)
+        self.assertIn("</i></td></tr>", html_out)
 
     def test_bad_usage_keeps_estimate(self):
         def fake(*args):

@@ -29,7 +29,7 @@ jobs:
           node-version: '24'
       - name: Check JavaScript pricing
         run: >-
-          node --input-type=module -e "import {rank} from './planner.mjs'; import assert from 'node:assert/strict'; assert.equal(rank([{input_usd_m:0.4,output_usd_m:1}],1200,400)[0].usd,0.00088)"
+          node --input-type=module -e "import {rank} from './planner.mjs'; import assert from 'node:assert/strict'; assert.equal(rank([{input_usd_m:0.4,output_usd_m:1}],1200,400)[0].usd,0.00088); assert.throws(()=>rank([{input_usd_m:'0x10',output_usd_m:1}],100,100),RangeError)"
       - name: Build and run offline Docker planner
         if: runner.os == 'Linux'
         run: |
