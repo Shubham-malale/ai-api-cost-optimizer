@@ -29,6 +29,12 @@ jobs:
           ai-cost --help
           ai-cost-dashboard --help
           ai-cost-demo --help
+      - name: Exercise the installed commands outside the checkout
+        working-directory: ${{ runner.temp }}
+        run: |
+          ai-cost --daily-usd 1 --requests 70 --days 30 --forecast month.html
+          ai-cost-demo --output demo-report.html
+          python -c "from pathlib import Path; assert '1.848000' in Path('month.html').read_text(encoding='utf-8'); assert 'groq' in Path('demo-report.html').read_text(encoding='utf-8')"
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
