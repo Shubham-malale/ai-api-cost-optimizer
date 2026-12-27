@@ -18,6 +18,16 @@ Compare per-token spending before routing a chat request. Python 3.10+, standard
 | Build local SQLite HTML report | `python dashboard.py` |
 | Run automated tests | `python -m unittest discover -v` |
 
+## Compare custom prices in an offline dashboard
+
+Copy rates.csv to custom.csv, retain its header and supported provider identifiers, then enter your own model names, USD prices per million tokens and daily request limits. The bundled rates are fictional. Use only non-sensitive identifiers, since the HTML includes provider and model names.
+
+~~~sh
+python optimizer.py rates.csv --input 1200 --output 400 --daily-usd 1 --requests 70 --forecast forecast.html
+~~~
+
+Replace rates.csv with custom.csv for your own estimates. Open forecast.html locally. The bars compare the same workload on each route. Check daily capacity before choosing the cheapest option. The command writes a new file only and returns 1 if none of the routes can serve the full daily workload. For actual attempt history use dashboard.py. No API key is needed for either report.
+
 ## Install as a CLI package
 
 ~~~sh
