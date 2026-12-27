@@ -162,12 +162,43 @@ def chat(routes, messages, input_estimate, max_output, daily_usd, db="usage.sqli
         conn.close()
 
 
+def forecast(rows, path, budget=None):
+    """Generate a standalone, escaped price comparison without calling providers."""
+    from html import escape
+    from pathlib import Path
+    estimates = [Decimal(row["total_usd"]) for row in rows]
+    peak = max(estimates) or Decimal(1)
+    limit = "No daily cap supplied" if budget is None else f"Daily budget: USD {budget}"
+    page = [
+        '<!doctype html><html lang="en"><meta charset="utf-8">',
+        '<meta name="viewport" content="width=device-width,initial-scale=1">',
+        '<title>Route cost comparison</title><style>',
+        'body{font:16px/1.6 system-ui;color:#153940;background:#f1f6f4;max-width:900px;margin:6% auto;padding:0 18px}',
+        'article{padding:20px;background:white;margin:15px 0;border-radius:12px;overflow-wrap:anywhere}',
+        'b{font-size:21px}small{display:block;color:#43615b}i{display:block;background:#148071;height:7px;border-radius:4px;margin-top:9px}',
+        '</style><h1>Route cost comparison</h1>',
+        f'<p>{rows[0]["requests"]} requests per route · {limit}</p>',
+        '<p>Estimates from the supplied rates, rounded to six decimals. Bars compare workload cost. No API calls.</p>',
+    ]
+    for row, cost in zip(rows, estimates):
+        status = "Quota not evaluated"
+        if "shortfall" in row:
+            status = f'Capacity {row["capacity_per_day"]}/day · Shortfall {row["shortfall"]}'
+        name = escape(row["provider"] + " / " + row["model"])
+        page.append(f'<article><strong>{name}</strong><br><b>USD {cost:.6f}</b>'
+                    f'<small>{status}</small><i style="width:{100*cost/peak:.3f}%"></i></article>')
+    page.append("</html>")
+    with Path(path).open("x", encoding="utf-8") as target:
+        target.write("\n".join(page))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Offline comparison. No API calls.")
     parser.add_argument("rates", nargs="?", default="rates.csv")
     parser.add_argument("--input", type=int, default=1200)
     parser.add_argument("--output", type=int, default=400)
     parser.add_argument("--requests", type=int, default=1000)
+    parser.add_argument("--forecast", metavar="REPORT.html", help="Save an offline comparison to a new file")
     parser.add_argument("--daily-usd", help="Compare a one-day workload with an estimated USD cap")
     parser.add_argument("--json", action="store_true", help="Emit structured JSON output")
     args = parser.parse_args(argv)
@@ -204,6 +235,8 @@ def main(argv=None):
             rows.append(entry)
             if not args.json:
                 print(f"{route['provider']:12} {route['model']:24} USD {total:.6f} for {args.requests} requests{suffix}")
+        if args.forecast:
+            forecast(rows, args.forecast, budget)
         if args.json:
             payload = {
                 "input_tokens": args.input,
