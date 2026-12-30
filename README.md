@@ -13,6 +13,7 @@ Compare per-token spending before routing a chat request. Python 3.10+, standard
 | --- | --- |
 | Rank fictional routes | `python optimizer.py --input 1200 --output 400 --requests 1000` |
 | Check daily budget & quota | `python optimizer.py --daily-usd 1 --requests 70` |
+| Forecast a 30-day workload | `python optimizer.py --daily-usd 1 --requests 70 --days 30 --forecast month.html` |
 | Emit structured JSON | `python optimizer.py --daily-usd 1 --requests 70 --json` |
 | Run simulated 429 fallback demo | `python demo.py` |
 | Build local SQLite HTML report | `python dashboard.py` |
@@ -30,12 +31,23 @@ Replace rates.csv with custom.csv for your own estimates. Open forecast.html loc
 
 ## Install as a CLI package
 
+In an activated Python 3.10+ virtual environment with Git available, try these commands from an empty folder.
+
 ~~~sh
 python -m pip install git+https://github.com/Shubham-malale/ai-api-cost-optimizer.git
-ai-cost --help
-ai-cost-dashboard --help
-ai-cost-demo --help
+ai-cost --daily-usd 1 --requests 70 --days 30 --forecast month.html
+ai-cost-demo --output demo-report.html
 ~~~
+
+Open month.html to compare routes and demo-report.html to see the simulated fallback. Use a new filename each time. Both commands work offline after installation. If a Windows launcher exits silently, use `python -m optimizer` or `python -m demo` with the same arguments.
+
+The commands read rates.csv in the current folder if present. Otherwise they use built-in fictional examples. Pass a filename explicitly, e.g. `ai-cost custom.csv --requests 70 --days 30`, to require that file. An unreadable or invalid rate sheet stops the calculation.
+
+### How to read a monthly estimate
+
+`--requests` is the daily volume. Choose 1 to 366 days with `--days` (default 1). Prices and volume are held constant. At 70 requests per day the cheapest example would cost USD 1.848 over 30 days, but its 50-request limit leaves 20 requests uncovered each day. The first example route that covers all 70 costs USD 3.192 over 30 days with a USD 1 daily cap. These estimates assume the full workload, even on routes with insufficient capacity.
+
+In JSON, `total_usd` remains the daily cost. For multiple days, `period_usd` gives the period estimate calculated before rounding. `rate_source` is `sample` for built-in rates or `file` for a CSV. Quotas, shortfalls and budget checks stay daily.
 
 ## First run without API keys
 

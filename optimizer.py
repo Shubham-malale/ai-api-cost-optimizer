@@ -162,13 +162,36 @@ def chat(routes, messages, input_estimate, max_output, daily_usd, db="usage.sqli
         conn.close()
 
 
-def forecast(rows, path, budget=None):
+# Installed console scripts have no checkout. test_first_run.py compares this
+# built-in example with the repository fixture.
+_SAMPLE = """provider,model,input_usd_m,output_usd_m,daily_requests
+openai,demo-a,1,3,100
+groq,demo-b,0.4,1,50
+gemini,demo-c,0.6,2,100
+openrouter,demo-d,0.3,1.5,40
+"""
+
+
+def read_rates(path=None):
+    """Prefer an explicit CSV, then a local rates.csv, then fictional examples."""
+    try:
+        with open("rates.csv" if path is None else path, encoding="utf-8-sig", newline="") as src:
+            return list(csv.DictReader(src, strict=True)), "file"
+    except FileNotFoundError:
+        if path is not None or os.path.lexists("rates.csv"):
+            raise
+        return list(csv.DictReader(_SAMPLE.splitlines(), strict=True)), "sample"
+
+
+def forecast(rows, path, budget=None, *, days=1, sample=False):
     """Generate a standalone, escaped price comparison without calling providers."""
     from html import escape
     from pathlib import Path
-    estimates = [Decimal(row["total_usd"]) for row in rows]
+    estimates = [Decimal(row.get("period_usd", row["total_usd"])) for row in rows]
     peak = max(estimates) or Decimal(1)
     limit = "No daily cap supplied" if budget is None else f"Daily budget: USD {budget}"
+    span = "1 day" if days == 1 else f"{days} days"
+    source = "Built-in fictional rates" if sample else "Rates from CSV"
     page = [
         '<!doctype html><html lang="en"><meta charset="utf-8">',
         '<meta name="viewport" content="width=device-width,initial-scale=1">',
@@ -177,16 +200,17 @@ def forecast(rows, path, budget=None):
         'article{padding:20px;background:white;margin:15px 0;border-radius:12px;overflow-wrap:anywhere}',
         'b{font-size:21px}small{display:block;color:#43615b}i{display:block;background:#148071;height:7px;border-radius:4px;margin-top:9px}',
         '</style><h1>Route cost comparison</h1>',
-        f'<p>{rows[0]["requests"]} requests per route · {limit}</p>',
-        '<p>Estimates from the supplied rates, rounded to six decimals. Bars compare workload cost. No API calls.</p>',
+        f'<p>{rows[0]["requests"]} requests per day per route · {span} · {limit}</p>',
+        f'<p>{source}. Estimates assume the full workload each day, even when a route falls short. No API calls.</p>',
     ]
     for row, cost in zip(rows, estimates):
         status = "Quota not evaluated"
         if "shortfall" in row:
-            status = f'Capacity {row["capacity_per_day"]}/day · Shortfall {row["shortfall"]}'
+            status = f'Capacity {row["capacity_per_day"]}/day · Shortfall {row["shortfall"]}/day'
+        daily = f'Daily estimate USD {row["total_usd"]} · ' if days > 1 else ""
         name = escape(row["provider"] + " / " + row["model"])
         page.append(f'<article><strong>{name}</strong><br><b>USD {cost:.6f}</b>'
-                    f'<small>{status}</small><i style="width:{100*cost/peak:.3f}%"></i></article>')
+                    f'<small>{daily}{status}</small><i style="width:{100*cost/peak:.3f}%"></i></article>')
     page.append("</html>")
     with Path(path).open("x", encoding="utf-8") as target:
         target.write("\n".join(page))
@@ -194,24 +218,29 @@ def forecast(rows, path, budget=None):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Offline comparison. No API calls.")
-    parser.add_argument("rates", nargs="?", default="rates.csv")
+    parser.add_argument("rates", nargs="?", help="Rates CSV. Defaults to local rates.csv or fictional sample rates.")
     parser.add_argument("--input", type=int, default=1200)
     parser.add_argument("--output", type=int, default=400)
     parser.add_argument("--requests", type=int, default=1000)
+    parser.add_argument("--days", type=int, default=1, help="Repeat the daily workload for 1 to 366 days")
     parser.add_argument("--forecast", metavar="REPORT.html", help="Save an offline comparison to a new file")
     parser.add_argument("--daily-usd", help="Compare a one-day workload with an estimated USD cap")
     parser.add_argument("--json", action="store_true", help="Emit structured JSON output")
     args = parser.parse_args(argv)
     if args.requests <= 0:
         parser.error("requests must be positive")
+    if not 1 <= args.days <= 366:
+        parser.error("days must be between 1 and 366")
     try:
-        with open(args.rates, encoding="utf-8-sig", newline="") as f:
-            ranked = plan(csv.DictReader(f, strict=True), args.input, args.output)
+        routes, source = read_rates(args.rates)
+        ranked = plan(routes, args.input, args.output)
         if not ranked:
             parser.error("No rates found")
         limits = quotas(ranked)
         budget = number(args.daily_usd) if args.daily_usd is not None else None
         fits = False
+        if source == "sample" and not args.json:
+            print("Using fictional sample rates. Pass a rates CSV for your own estimates.")
         rows = []
         for price, route in ranked:
             total = price * args.requests
@@ -223,6 +252,9 @@ def main(argv=None):
                 "requests": args.requests,
             }
             suffix = ""
+            if args.days > 1:
+                entry["period_usd"] = f"{total * args.days:.6f}"
+                suffix = f" daily | USD {entry['period_usd']} for {args.days} days"
             if budget is not None:
                 count = limits[route["provider"]]
                 if price:
@@ -231,14 +263,16 @@ def main(argv=None):
                 shortfall = max(0, args.requests - count)
                 entry["capacity_per_day"] = count
                 entry["shortfall"] = shortfall
-                suffix = f" | capacity {count}/day | shortfall {shortfall}"
+                suffix += f" | capacity {count}/day | shortfall {shortfall}/day"
             rows.append(entry)
             if not args.json:
                 print(f"{route['provider']:12} {route['model']:24} USD {total:.6f} for {args.requests} requests{suffix}")
         if args.forecast:
-            forecast(rows, args.forecast, budget)
+            forecast(rows, args.forecast, budget, days=args.days, sample=source == "sample")
         if args.json:
             payload = {
+                "rate_source": source,
+                "days": args.days,
                 "input_tokens": args.input,
                 "output_tokens": args.output,
                 "requests": args.requests,
